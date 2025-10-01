@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Amrita Hospital Six Sigma Tracker</title>
+  <style>
+    :root{--bg:#f7f7fb;--card:#ffffff;--muted:#6b7280;--accent:#ff6a00;--success:#10b981;--danger:#ef4444}
+    body{font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, Arial; background:var(--bg); margin:0; padding:28px}
+    .wrap{max-width:1200px;margin:0 auto}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+    h1{margin:0;font-size:20px}
+    .sub{color:var(--muted);font-size:13px}
+    .topactions button{margin-left:8px;padding:8px 12px;border-radius:8px;border:0;background:var(--accent);color:white}
+
+    .grid{display:grid;grid-template-columns:360px 1fr 300px;gap:16px}
+    .card{background:var(--card);border-radius:12px;padding:14px;box-shadow:0 6px 18px rgba(16,24,40,0.04)}
+    .filter input,.filter select{width:100%;padding:8px;border-radius:8px;border:1px solid #e6e8eb;margin-top:8px}
+    .stages button{display:block;width:100%;text-align:left;padding:10px;border-radius:8px;border:0;background:transparent;margin-top:8px}
+    .stages button.active{background:#eef2ff}
+
+    .section-title{margin-top:14px;font-weight:700;font-size:14px;color:#374151}
+    .kpis{display:flex;gap:10px;margin-top:12px}
+    .kpi{flex:1;padding:10px;border-radius:10px;background:#fff;border:1px solid #f0f0f3}
+    .kpi .num{font-weight:700;font-size:18px}
+
+    .issues .issue{display:flex;justify-content:space-between;padding:12px;border-radius:10px;border:1px solid #f0f0f3;margin-bottom:10px;cursor:pointer}
+    .issues .issue.selected{box-shadow:0 0 0 3px rgba(59,130,246,0.12)}
+    .issue .meta{color:var(--muted);font-size:12px}
+    .issue .title{font-weight:600}
+    .badge{padding:6px 8px;border-radius:999px;font-size:12px}
+    .badge.low{background:#f3f4f6}
+    .badge.medium{background:#fffaeb;color:#92400e}
+    .badge.high{background:#fff7ed;color:#b45309}
+    .badge.critical{background:#fff1f2;color:#b91c1c}
+
+    .deadline-list{margin-top:8px}
+    .dl-item{padding:8px;border-radius:8px;border:1px solid #f0f0f3;margin-bottom:8px;background:#fff}
+    .dl-item.overdue{border-left:4px solid #ef4444}
+    .dl-item.near{border-left:4px solid #f59e0b}
+
+    .right .actions{display:flex;flex-direction:column;gap:10px}
+    .right .actions button{width:100%;text-align:left;padding:10px;border-radius:8px;border:0;background:#f3f4f6}
+    .right .actions button.primary{background:var(--accent);color:#fff}
+
+    .modal{position:fixed;inset:0;background:rgba(2,6,23,0.45);display:flex;align-items:center;justify-content:center}
+    .modal .panel{width:900px;background:var(--card);border-radius:12px;padding:18px;max-height:90vh;overflow:auto}
+
+    label{font-size:13px;color:var(--muted);display:block;margin-top:8px}
+    input[type=text],textarea,select,input[type=date]{width:100%;padding:10px;border-radius:8px;border:1px solid #e6e8eb;margin-top:6px}
+    textarea{min-height:100px}
+    .row{display:flex;gap:10px}
+    .row .col{flex:1}
+
+    .mini-chart{height:12px;background:#eef2ff;border-radius:6px;overflow:hidden}
+    .mini-fill{height:100%;background:var(--accent)}
+
+    .btn{padding:8px 12px;border-radius:8px;border:0}
+    .btn.gray{background:#f3f4f6}
+    .btn.orange{background:var(--accent);color:#fff}
+    .small{font-size:12px;padding:6px 8px}
+
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+
+    @media(max-width:980px){.grid{grid-template-columns:1fr;}.right{order:3}.modal .panel{width:95%}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Amrita Hospital Six Sigma Tracker</h1>
+        <div class="sub">Deadlines panel shows overdue and nearing-deadline issues</div>
+      </div>
+      <div class="topactions">
+        <button class="btn gray" id="helpBtn">Help</button>
+        <button class="btn orange" id="newBtn" onclick="openNewIssueModal()">+ New Issue</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <aside class="card filter">
+        <div style="font-weight:600">Quick Controls</div>
+        <div style="margin-top:12px">
+          <div style="font-weight:600">Quick Filter</div>
+          <select id="deptFilter" style="width:100%;padding:8px;border-radius:8px;border:1px solid #e6e8eb;margin-top:8px">
+            <option>All Departments</option>
+          </select>
+        </div>
+
+        <div class="section-title">Deadlines</div>
+        <div class="sub">Issues past deadline (overdue)</div>
+        <div id="overdueList" class="deadline-list"></div>
+        <div class="sub" style="margin-top:8px">Issues nearing deadline (next 3 days)</div>
+        <div id="nearList" class="deadline-list"></div>
+
+        <div class="section-title">Stages</div>
+        <div class="stages">
+          <button data-stage="Define">Define <span style="float:right" id="ctDefine">0</span></button>
+          <button data-stage="Measure">Measure <span style="float:right" id="ctMeasure">0</span></button>
+          <button data-stage="Analyze">Analyze <span style="float:right" id="ctAnalyze">0</span></button>
+          <button data-stage="Improve">Improve <span style="float:right" id="ctImprove">0</span></button>
+          <button data-stage="Control">Control <span style="float:right" id="ctControl">0</span></button>
+          <button data-stage="All">All Stages</button>
+        </div>
+
+        <div class="section-title">KPI Snapshot</div>
+        <div class="kpis">
+          <div class="kpi"><div class="sub">Open Issues</div><div class="num" id="kOpen">0</div></div>
+          <div class="kpi"><div class="sub">Total Active</div><div class="num" id="kTotal">0</div></div>
+          <div class="kpi"><div class="sub">SLA Compliance</div><div class="num" id="kSla">-</div></div>
+        </div>
+      </aside>
+
+      <section class="card issues" id="mainCol">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+          <div>
+            <div style="font-weight:600">Issues</div>
+            <div class="sub">Click an issue to open, view and edit details — click once to select for quick actions</div>
+          </div>
+          <div class="sub">Auto-refresh • live demo</div>
+        </div>
+
+        <div id="issueList"></div>
+      </section>
+
+      <aside class="card right">
+        <div style="font-weight:600">Quick Actions</div>
+        <div class="actions">
+          <button id="btnAnalyze">Filter: Analyze Stage</button>
+          <button id="btnInProgress">Mark selected In Progress</button>
+          <button id="btnResolved">Mark selected Resolved</button>
+          <button id="btnReassign">Reassign selected</button>
+          <button id="btnAnalytics" class="primary">Open Analytics Dashboard</button>
+          <button id="btnExport" class="primary">Export filtered CSV</button>
+        </div>
+      </aside>
+    </div>
+
+    <footer>Prototype: Save this HTML and open in any modern browser. Use Quick Actions on the right after selecting an issue from the list.</footer>
+  </div>
+
+  <div id="modalRoot"></div>
+
+  <script>
+    const VERT_MAP = {
+      'Clinical Services': [
+        'General Medicine','Cardiology','Neurology','Nephrology','Endocrinology','Gastroenterology','Pulmonology','Oncology (Medical)','Dermatology','Psychiatry',
+        'General Surgery','Orthopedics','Neurosurgery','Urology','Plastic & Reconstructive Surgery','Cardiothoracic & Vascular Surgery','ENT','Ophthalmology','Gynecology & Obstetrics','Onco-surgery',
+        'Emergency Medicine / Trauma','ICU (Adult)','NICU','PICU','CCU','Anesthesiology & Pain Management',
+        'Radiology & Imaging (CT/MRI/USG/Xray)','Pathology','Clinical Biochemistry','Microbiology','Hematology','Cytology/Histopathology',
+        'Pediatrics','Rheumatology','Infectious Diseases','Palliative Care','Rehabilitation Medicine'
+      ],
+      'Nursing Services': ['Inpatient Nursing','ICU Nursing','OT Nursing','Outpatient Nursing','Specialty Nursing','Nurse Training & QA'],
+      'Allied Health': ['Physiotherapy','Pharmacy','Dietetics & Nutrition','Occupational Therapy','Speech & Audiology','Blood Bank'],
+      'Operations & Administration': ['Patient Services','Admissions & Discharge','Medical Records','Scheduling','Transport & Portering','Administration Office'],
+      'Finance & Accounts': ['Billing & Patient Accounts','Insurance & TPA','Payroll','Vendor Payments','Budgeting & Audit'],
+      'Human Resources': ['Recruitment & Onboarding','Training & Development','Employee Health','Payroll & Benefits','Appraisals'],
+      'Information Technology': ['HIS/EMR','Infrastructure','Cybersecurity','Software Dev','Helpdesk & Support'],
+      'Facilities': ['Housekeeping','Laundry & Linen','Security','Waste Management','Maintenance','Biomedical Engineering'],
+      'Supply Chain': ['Pharmacy Supply','Consumables','Capital Equipment','Inventory & Warehousing','Vendor Management'],
+      'Marketing': ['Digital Marketing','Offline Events','PR & Communications','Patient Education','Branding'],
+      'Legal & Compliance': ['Regulatory Compliance','Medico-Legal Cases','Contracts','Risk Management'],
+      'Research & Academics': ['Clinical Trials','Medical Education','CME Programs','IRB / Ethics','Publications']
+    };
+
+    const VERTICALS = Object.keys(VERT_MAP);
+
+    // sample issues; deadline field (YYYY-MM-DD)
+    const SAMPLE = [
+      {id:'ISS-001',title:'Long OPD waiting times',department:'Clinical Services',sub:'General Medicine',stage:'Measure',priority:'High',status:'Open',owner:'Dr. Rao',created:'2025-09-25',deadline:'2025-10-05',details:'Average patient waiting time is 95 minutes.',comments:[]},
+      {id:'ISS-002',title:'Frequent ventilator downtime',department:'Facilities',sub:'Biomedical Engineering',stage:'Analyze',priority:'Critical',status:'In Progress',owner:'Engg Team',created:'2025-09-20',deadline:'2025-09-29',details:'Device failures traced to power fluctuations.',comments:[]},
+      {id:'ISS-003',title:'Medication stockouts',department:'Allied Health',sub:'Pharmacy',stage:'Improve',priority:'Medium',status:'Resolved',owner:'Pharmacy Head',created:'2025-09-10',deadline:'2025-09-30',details:'Implemented buffer-level reorder triggers.',comments:[]},
+      {id:'ISS-004',title:'Wrong patient labeling near lab',department:'Allied Health',sub:'Blood Bank',stage:'Control',priority:'High',status:'Open',owner:'Lab Supervisor',created:'2025-09-27',deadline:'2025-09-30',details:'Labeling errors occur during high-volume hours.',comments:[]}
+    ];
+
+    let issues = [...SAMPLE];
+    let activeDept = 'All Departments';
+    let selectedIndex = null;
+
+    const issueList = document.getElementById('issueList');
+    const deptFilter = document.getElementById('deptFilter');
+    const overdueList = document.getElementById('overdueList');
+    const nearList = document.getElementById('nearList');
+
+    function parseDate(d){ return d && d !== '-' ? new Date(d+'T00:00:00') : null; }
+    function daysBetween(a,b){ return Math.ceil((b - a)/(1000*60*60*24)); }
+
+    function populateDeptSelect(){
+      deptFilter.innerHTML = '<option>All Departments</option>' + VERTICALS.map(d=>`<option>${d}</option>`).join('');
+    }
+
+    function renderDeadlines(){
+      const today = new Date();
+      overdueList.innerHTML=''; nearList.innerHTML='';
+      issues.forEach((it, idx)=>{
+        if(it.status==='Closed' || it.status==='Resolved') return;
+        const dl = parseDate(it.deadline);
+        if(!dl) return;
+        const diff = daysBetween(today, dl);
+        if(diff < 0){
+          const div = document.createElement('div'); div.className='dl-item overdue';
+          div.innerHTML = `<div style="font-weight:600">${it.title}</div><div class="meta">${it.department}${it.sub? ' • '+it.sub:''} • Deadline: ${it.deadline}</div>`;
+          div.addEventListener('click', ()=> openIssueModal(idx));
+          overdueList.appendChild(div);
+        } else if(diff <=3){
+          const div = document.createElement('div'); div.className='dl-item near';
+          div.innerHTML = `<div style="font-weight:600">${it.title}</div><div class="meta">${it.department}${it.sub? ' • '+it.sub:''} • In ${diff} day(s) • Deadline: ${it.deadline}</div>`;
+          div.addEventListener('click', ()=> openIssueModal(idx));
+          nearList.appendChild(div);
+        }
+      });
+    }
+
+    function render(){
+      populateDeptSelect();
+      issueList.innerHTML='';
+      const filtered = issues.filter(it => activeDept === 'All Departments' || it.department === activeDept);
+
+      filtered.forEach((it, idx) =>{
+        const div = document.createElement('div');
+        div.className = 'issue';
+        div.dataset.index = idx;
+        if(selectedIndex===idx) div.classList.add('selected');
+        div.innerHTML = `
+          <div>
+            <div class="meta">${it.department} ${it.sub? '• '+it.sub : ''} • ${it.id}</div>
+            <div class="title">${it.title}</div>
+            <div class="meta">${it.details}</div>
+            <div class="meta">Deadline: ${it.deadline || '-'}</div>
+          </div>
+          <div style="text-align:right;min-width:160px">
+            <div class="badge ${it.priority.toLowerCase()}">${it.priority}</div>
+            <div style="margin-top:8px" class="meta">Owner: ${it.owner}</div>
+          </div>`;
+        div.addEventListener('click', (e)=>{
+          if(e.detail === 1){ selectIssue(idx); }
+          if(e.detail === 2){ openIssueModal(idx); }
+        });
+        issueList.appendChild(div);
+      });
+
+      ['Define','Measure','Analyze','Improve','Control'].forEach(s=>{
+        const el = document.getElementById('ct'+s);
+        if(el) el.textContent = issues.filter(i=>i.stage===s && (activeDept==='All Departments' || i.department===activeDept)).length;
+      });
+
+      document.getElementById('kOpen').textContent = issues.filter(i=>i.status==='Open' && (activeDept==='All Departments' || i.department===activeDept)).length;
+      document.getElementById('kTotal').textContent = issues.filter(i=> (activeDept==='All Departments' || i.department===activeDept)).length;
+      document.getElementById('kSla').textContent = computeSLA() + '%';
+
+      renderDeadlines();
+    }
+
+    function selectIssue(idx){ selectedIndex = idx; render(); }
+    function setDept(d){ activeDept = d || 'All Departments'; render(); }
+
+    deptFilter.addEventListener('change',(e)=>{ setDept(e.target.value); });
+
+    // Quick actions
+    document.getElementById('btnAnalyze').addEventListener('click', ()=>{ filterByStage('Analyze'); });
+    document.getElementById('btnInProgress').addEventListener('click', ()=>{ quickChangeStatus('In Progress'); });
+    document.getElementById('btnResolved').addEventListener('click', ()=>{ quickChangeStatus('Resolved'); });
+    document.getElementById('btnReassign').addEventListener('click', ()=>{ quickReassign(); });
+    document.getElementById('btnExport').addEventListener('click', ()=>{ exportCSV(); });
+    document.getElementById('btnAnalytics').addEventListener('click', ()=>{ openAnalytics(); });
+
+    function filterByStage(stage){
+      const filtered = issues.filter(i=>i.stage === stage && (activeDept==='All Departments' || i.department===activeDept));
+      issueList.innerHTML='';
+      filtered.forEach((it, idx)=>{
+        const div = document.createElement('div');
+        div.className='issue';
+        div.innerHTML = `<div><div class="meta">${it.department} ${it.sub? '• '+it.sub : ''} • ${it.id}</div><div class="title">${it.title}</div><div class="meta">${it.details}</div></div><div style="text-align:right;min-width:160px"><div class="badge ${it.priority.toLowerCase()}">${it.priority}</div><div style="margin-top:8px" class="meta">Owner: ${it.owner}</div></div>`;
+        issueList.appendChild(div);
+      });
+    }
+
+    function quickChangeStatus(newStatus){
+      if(selectedIndex===null){ alert('Please select an issue (single click) before using this action.'); return; }
+      issues[selectedIndex].status = newStatus; render();
+    }
+
+    function quickReassign(){
+      if(selectedIndex===null){ alert('Please select an issue (single click) before using this action.'); return; }
+      const who = prompt('Enter name of new owner', issues[selectedIndex].owner || '');
+      if(who!==null){ issues[selectedIndex].owner = who || 'Unassigned'; render(); }
+    }
+
+    function exportCSV(){
+      const rows = [];
+      const headers = ['ID','Title','Department','Sub','Stage','Priority','Status','Owner','Created','Deadline','Details'];
+      rows.push(headers.join(','));
+      const filtered = issues.filter(it => activeDept==='All Departments' || it.department===activeDept);
+      filtered.forEach(it=>{
+        const line = [it.id, escapeCSV(it.title), escapeCSV(it.department), escapeCSV(it.sub||''), it.stage, it.priority, it.status, escapeCSV(it.owner), it.created, it.deadline||'', escapeCSV(it.details)];
+        rows.push(line.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(','));
+      });
+      // fixed: join rows with proper newline character
+      const csv = rows.join('\n');
+      const blob = new Blob([csv], {type: 'text/csv'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'issues_export.csv'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    }
+
+    function escapeCSV(s){
+      // replace newline and carriage return with spaces to keep CSV valid
+      return String(s||'').replace(/\n/g,' ').replace(/\r/g,' ');
+    }
+
+    function computeSLA(){
+      if(issues.length===0) return 100;
+      const closedOnTime = issues.filter(it=> it.status==='Resolved' || it.status==='Closed').filter(it=>{
+        if(!it.deadline || !it.resolvedOn) return false;
+        const dl = parseDate(it.deadline); const ro = parseDate(it.resolvedOn); return ro <= dl;
+      }).length;
+      const closedCount = issues.filter(it=> it.status==='Resolved' || it.status==='Closed').length;
+      if(closedCount===0) return 0;
+      return Math.round((closedOnTime / closedCount) * 100);
+    }
+
+    // New Issue modal with dynamic sub-vertical population (Main on top, Sub under it on left column)
+    function openNewIssueModal(){
+      const root = document.getElementById('modalRoot');
+      root.innerHTML = `
+        <div class="modal" id="mroot">
+          <div class="panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <div style="font-weight:700">Create New Issue</div>
+              <button id="closeM_new" class="btn gray small">Close</button>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 2fr;gap:20px">
+              <div>
+                <label>Main Vertical</label>
+                <select id="miDeptMain">
+                  <option value="">-- Select vertical --</option>
+                  ${VERTICALS.map(v=>`<option value="${v}">${v}</option>`).join('')}
+                </select>
+
+                <label>Sub-vertical</label>
+                <select id="miDeptSub"><option value="">-- Select sub-vertical --</option></select>
+              </div>
+
+              <div>
+                <label>Title</label>
+                <input id="miTitle" type="text" />
+                <label>Assign to</label>
+                <input id="miOwner" type="text" />
+                <label>Stage</label>
+                <select id="miStage"><option>Define</option><option>Measure</option><option selected>Analyze</option><option>Improve</option><option>Control</option></select>
+                <label>Priority</label>
+                <select id="miPriority"><option>Low</option><option selected>Medium</option><option>High</option><option>Critical</option></select>
+                <label>Deadline</label>
+                <input id="miDeadline" type="date" />
+                <label>Details</label>
+                <textarea id="miDetails"></textarea>
+
+                <div style="display:flex;justify-content:flex-end;margin-top:10px">
+                  <button id="miCancel" class="btn gray">Cancel</button>
+                  <button id="miCreate" class="btn orange" style="margin-left:8px">Create Issue</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>`;
+
+      const mainSel = document.getElementById('miDeptMain');
+      const subSel = document.getElementById('miDeptSub');
+
+      function populateSub(main){ subSel.innerHTML = '<option value="">-- Select sub-vertical --</option>'; if(main && VERT_MAP[main]) VERT_MAP[main].forEach(s=>{ const o = document.createElement('option'); o.value = s; o.textContent = s; subSel.appendChild(o); }); }
+
+      mainSel.addEventListener('change', function(){ populateSub(this.value); });
+      document.getElementById('closeM_new').addEventListener('click', ()=>{ root.innerHTML=''; });
+      document.getElementById('miCancel').addEventListener('click', ()=>{ root.innerHTML=''; });
+
+      document.getElementById('miCreate').addEventListener('click', ()=>{
+        const title = document.getElementById('miTitle').value.trim(); if(!title){ alert('Please enter a title'); return; }
+        const department = mainSel.value || '';
+        const sub = subSel.value || '';
+        const owner = document.getElementById('miOwner').value.trim() || 'Unassigned';
+        const stage = document.getElementById('miStage').value;
+        const priority = document.getElementById('miPriority').value;
+        const deadline = document.getElementById('miDeadline').value || '';
+        const details = document.getElementById('miDetails').value.trim() || '';
+        const payload = { id: 'ISS-' + String(100 + issues.length + 1), title, department, sub, stage, priority, status:'Open', owner, created:new Date().toISOString().slice(0,10), deadline, details, comments:[] };
+        issues.unshift(payload); root.innerHTML=''; render();
+      });
+    }
+
+    // Open issue modal — Edit modal with Main/Sub on left
+    function openIssueModal(index){
+      const it = issues[index]; selectedIndex = index; render();
+      const root = document.getElementById('modalRoot');
+      root.innerHTML = `
+        <div class="modal" id="mroot">
+          <div class="panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <div style="font-weight:700">Edit Issue ${it.id}</div>
+              <div>
+                <button id="closeM_edit" class="btn gray small">Close</button>
+              </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 2fr;gap:20px">
+              <div>
+                <label>Main Vertical</label>
+                <select id="eDeptMain">
+                  ${VERTICALS.map(v=>`<option value="${v}" ${v===it.department? 'selected':''}>${v}</option>`).join('')}
+                </select>
+
+                <label>Sub-vertical</label>
+                <select id="eDeptSub"><option value="">-- Select sub-vertical --</option></select>
+              </div>
+
+              <div>
+                <label>Title</label>
+                <input id="eTitle" type="text" value="${escapeAttr(it.title)}" />
+                <label>Assign to</label>
+                <input id="eOwner" type="text" value="${escapeAttr(it.owner)}" />
+                <label>Stage</label>
+                <select id="eStage"><option>Define</option><option>Measure</option><option>Analyze</option><option>Improve</option><option>Control</option></select>
+                <label>Priority</label>
+                <select id="ePriority"><option>Low</option><option>Medium</option><option>High</option><option>Critical</option></select>
+                <label>Status</label>
+                <select id="eStatus"><option>Open</option><option>In Progress</option><option>Resolved</option><option>Closed</option></select>
+                <label>Deadline</label>
+                <input id="eDeadline" type="date" value="${it.deadline || ''}" />
+                <label>Details</label>
+                <textarea id="eDetails">${escapeAttr(it.details)}</textarea>
+
+                <div style="display:flex;justify-content:flex-end;margin-top:12px">
+                  <button id="cancelEdit" class="btn gray">Cancel</button>
+                  <button id="saveEdit" class="btn orange" style="margin-left:8px">Save Changes</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>`;
+
+      const mainSel = document.getElementById('eDeptMain');
+      const subSel = document.getElementById('eDeptSub');
+      function populateSubForMain(main){ subSel.innerHTML = '<option value="">-- Select sub-vertical --</option>'; if(main && VERT_MAP[main]) VERT_MAP[main].forEach(s=>{ const o = document.createElement('option'); o.value = s; o.textContent = s; if(s===it.sub) o.selected = true; subSel.appendChild(o); }); }
+      populateSubForMain(it.department);
+
+      document.getElementById('eStage').value = it.stage;
+      document.getElementById('ePriority').value = it.priority;
+      document.getElementById('eStatus').value = it.status;
+
+      mainSel.addEventListener('change', function(){ populateSubForMain(this.value); });
+      document.getElementById('closeM_edit').addEventListener('click', ()=>{ root.innerHTML=''; });
+      document.getElementById('cancelEdit').addEventListener('click', ()=>{ root.innerHTML=''; });
+
+      document.getElementById('saveEdit').addEventListener('click', ()=>{
+        const title = document.getElementById('eTitle').value.trim() || it.title;
+        const department = document.getElementById('eDeptMain').value || it.department;
+        const sub = document.getElementById('eDeptSub').value || '';
+        const owner = document.getElementById('eOwner').value.trim() || 'Unassigned';
+        const stage = document.getElementById('eStage').value;
+        const priority = document.getElementById('ePriority').value;
+        const status = document.getElementById('eStatus').value;
+        const deadline = document.getElementById('eDeadline').value || '';
+        const details = document.getElementById('eDetails').value.trim() || '';
+        it.title = title; it.department = department; it.sub = sub; it.owner = owner; it.stage = stage; it.priority = priority; it.status = status; it.deadline = deadline; it.details = details; root.innerHTML=''; render();
+      });
+    }
+
+    function openAnalytics(){
+      const root = document.getElementById('modalRoot');
+      // compute analytics
+      const byStage = {};
+      const byVertical = {};
+      let open = 0, resolved = 0, overdueCount = 0;
+      const today = new Date();
+      issues.forEach(i=>{
+        byStage[i.stage] = (byStage[i.stage]||0) + 1;
+        byVertical[i.department] = (byVertical[i.department]||0) + 1;
+        if(i.status==='Open' || i.status==='In Progress') open++;
+        if(i.status==='Resolved' || i.status==='Closed') resolved++;
+        if(i.deadline){ const dl = parseDate(i.deadline); if(dl < today && !(i.status==='Resolved' || i.status==='Closed')) overdueCount++; }
+      });
+
+      const total = issues.length || 1;
+      const sla = computeSLA();
+
+      // trends: count per week (created)
+      const weeks = {}; // ISO week keys
+      issues.forEach(i=>{
+        const d = parseDate(i.created);
+        if(!d) return;
+        const wk = getWeekKey(d);
+        weeks[wk] = (weeks[wk]||0) + 1;
+      });
+
+      // build HTML
+      root.innerHTML = `
+        <div class="modal">
+          <div class="panel">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+              <div style="font-weight:700">Analytics Dashboard</div>
+              <button id="closeAnalytics" class="btn gray small">Close</button>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+              <div class="card">
+                <div style="font-weight:700">Issues by Stage</div>
+                <div id="chartStage" style="margin-top:8px"></div>
+              </div>
+
+              <div class="card">
+                <div style="font-weight:700">Open vs Resolved</div>
+                <div style="margin-top:8px">Open: ${open} • Resolved: ${resolved}</div>
+                <div style="margin-top:8px"><div class="mini-chart"><div class="mini-fill" style="width:${Math.round((open/(open+resolved||1))*100)}%"></div></div></div>
+              </div>
+
+              <div class="card" style="grid-column:1 / -1">
+                <div style="font-weight:700">Issues by Vertical (top 8)</div>
+                <div id="chartVertical" style="margin-top:8px"></div>
+              </div>
+
+              <div class="card">
+                <div style="font-weight:700">SLA Compliance</div>
+                <div style="font-size:28px;margin-top:8px">${sla}%</div>
+                <div class="sub" style="margin-top:6px">Overdue active issues: ${overdueCount}</div>
+              </div>
+
+              <div class="card" style="grid-column:1 / -1">
+                <div style="font-weight:700">Issues Created — weekly</div>
+                <div id="chartTrend" style="margin-top:8px"></div>
+              </div>
+            </div>
+          </div>
+        </div>`;
+
+      document.getElementById('closeAnalytics').addEventListener('click', ()=>{ root.innerHTML=''; });
+
+      // render simple stage chart (text + bar)
+      const cs = document.getElementById('chartStage');
+      Object.keys(byStage).forEach(k=>{
+        const v = byStage[k];
+        const row = document.createElement('div'); row.style.marginBottom='8px'; row.innerHTML = `<div style="font-weight:600">${k} <span style='float:right'>${v}</span></div><div class='mini-chart' style='margin-top:6px'><div class='mini-fill' style='width:${Math.round((v/total)*100)}%'></div></div>`; cs.appendChild(row);
+      });
+
+      // vertical chart
+      const cv = document.getElementById('chartVertical');
+      const sorted = Object.keys(byVertical).sort((a,b)=>byVertical[b]-byVertical[a]).slice(0,8);
+      sorted.forEach(k=>{
+        const v = byVertical[k];
+        const row = document.createElement('div'); row.style.marginBottom='8px'; row.innerHTML = `<div style="font-weight:600">${k} <span style='float:right'>${v}</span></div><div class='mini-chart' style='margin-top:6px'><div class='mini-fill' style='width:${Math.round((v/total)*100)}%'></div></div>`; cv.appendChild(row);
+      });
+
+      // trend chart simple: list weeks
+      const ct = document.getElementById('chartTrend');
+      const weekKeys = Object.keys(weeks).sort();
+      weekKeys.forEach(k=>{
+        const v = weeks[k];
+        const row = document.createElement('div'); row.style.marginBottom='6px'; row.innerHTML = `<div>${k} <span style='float:right'>${v}</span></div><div class='mini-chart' style='margin-top:6px'><div class='mini-fill' style='width:${Math.round((v/ (Math.max(...Object.values(weeks||[1]))))*100)}%'></div></div>`; ct.appendChild(row);
+      });
+    }
+
+    // helper to get week key like '2025-W39'
+    function getWeekKey(d){ const yearStart = new Date(d.getFullYear(),0,1); const days = Math.floor((d - yearStart) / (24*60*60*1000)); const week = Math.ceil((days + yearStart.getDay()+1)/7); return d.getFullYear() + '-W' + week; }
+
+    function parseDate(d){ return d && d !== '-' ? new Date(d+'T00:00:00') : null; }
+
+    function escapeAttr(str){ return String(str||'').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+
+    // initial render
+    render();
+  </script>
+</body>
+</html>
